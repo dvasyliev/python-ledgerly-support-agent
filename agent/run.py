@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import contextlib
 import json
 import time
 from datetime import datetime
@@ -11,6 +12,7 @@ from claude_agent_sdk import (
     ClaudeAgentOptions,
     ResultError,
     ResultMessage,
+    SystemMessage,
     TextBlock,
     ToolResultBlock,
     ToolUseBlock,
@@ -18,7 +20,10 @@ from claude_agent_sdk import (
     query,
 )
 
-from agent import config, db, prompt, supervisor, tools
+from agent import config, db, prompt, state, supervisor, tools
+
+# the step that is done when a worker of this kind returns
+STEPS = {"researcher": "research", "replier": "reply"}
 
 
 def task_prompt(ticket: dict) -> str:
@@ -82,7 +87,20 @@ def show(message, names: dict[str, str], workers: dict[str, str], top: str) -> N
         )
 
 
-async def run(ticket_id: str, solo: bool = False) -> int:
+def save_progress(saved: dict, message, workers: dict[str, str]) -> None:
+    """Keep the session id and every finished worker step on disk. Call it after `show`."""
+    if isinstance(message, SystemMessage) and message.subtype == "init":
+        saved["session_id"] = message.data["session_id"]
+        state.save(saved)
+    elif isinstance(message, UserMessage) and isinstance(message.content, list):
+        for block in message.content:
+            if isinstance(block, ToolResultBlock) and block.tool_use_id in workers and not block.is_error:
+                kind = workers[block.tool_use_id].split()[0]
+                if kind in STEPS:
+                    state.finish_step(saved, STEPS[kind])
+
+
+async def run(ticket_id: str, solo: bool = False, resume: bool = False) -> int:
     ticket = db.get_ticket(ticket_id)
     if ticket is None:
         print(f"unknown ticket {ticket_id} (run: uv run python -m agent.seed)")
@@ -92,12 +110,30 @@ async def run(ticket_id: str, solo: bool = False) -> int:
         options, top = build_options(ticket), "agent"
     else:
         options, top = supervisor.build_supervisor_options(ticket), "supervisor"
+    task = task_prompt(ticket)
+    if resume:
+        saved = state.load(ticket_id)
+        if not saved["session_id"]:
+            print(f"nothing to resume for {ticket_id}: no saved session")
+            return 1
+        options.resume = saved["session_id"]
+        done = ", ".join(saved["done"]) or "none"
+        task = f"Continue ticket {ticket_id}. Steps already done: {done}. Do not repeat them."
+        print(f"resume: session {saved['session_id']} (done: {done})")
+    else:
+        saved = state.new(ticket_id)
+        state.save(saved)
     names: dict[str, str] = {}
     workers: dict[str, str] = {}
     started = time.monotonic()
     try:
-        async for message in query(prompt=task_prompt(ticket), options=options):
-            show(message, names, workers, top)
+        async with contextlib.aclosing(query(prompt=task, options=options)) as messages:
+            async for message in messages:
+                show(message, names, workers, top)
+                save_progress(saved, message, workers)
+    except state.SimulatedCrash as crash:
+        print(crash)
+        return 1
     except ResultError as error:
         print(f"run failed: {error}")
         db.set_ticket_status(ticket_id, "failed")
@@ -112,8 +148,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run the support agent on one ticket.")
     parser.add_argument("--ticket", required=True)
     parser.add_argument("--solo", action="store_true", help="one agent, without workers")
+    parser.add_argument("--resume", action="store_true", help="continue the saved session of the ticket")
     args = parser.parse_args()
-    return asyncio.run(run(args.ticket, args.solo))
+    return asyncio.run(run(args.ticket, args.solo, args.resume))
 
 
 if __name__ == "__main__":
