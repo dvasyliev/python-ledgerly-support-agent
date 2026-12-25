@@ -2,7 +2,6 @@
 
 import argparse
 import asyncio
-import contextlib
 import json
 import time
 from datetime import datetime
@@ -10,17 +9,15 @@ from datetime import datetime
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
-    ResultError,
     ResultMessage,
     SystemMessage,
     TextBlock,
     ToolResultBlock,
     ToolUseBlock,
     UserMessage,
-    query,
 )
 
-from agent import config, db, prompt, state, supervisor, tools
+from agent import config, db, outcomes, prompt, state, supervisor, tools
 
 # the step that is done when a worker of this kind returns
 STEPS = {"researcher": "research", "replier": "reply"}
@@ -110,6 +107,7 @@ async def run(ticket_id: str, solo: bool = False, resume: bool = False) -> int:
         options, top = build_options(ticket), "agent"
     else:
         options, top = supervisor.build_supervisor_options(ticket), "supervisor"
+    options.fallback_model = config.FALLBACK_MODEL
     task = task_prompt(ticket)
     if resume:
         saved = state.load(ticket_id)
@@ -126,22 +124,18 @@ async def run(ticket_id: str, solo: bool = False, resume: bool = False) -> int:
     names: dict[str, str] = {}
     workers: dict[str, str] = {}
     started = time.monotonic()
+
+    def on_message(message) -> None:
+        show(message, names, workers, top)
+        save_progress(saved, message, workers)
+
     try:
-        async with contextlib.aclosing(query(prompt=task, options=options)) as messages:
-            async for message in messages:
-                show(message, names, workers, top)
-                save_progress(saved, message, workers)
+        return await outcomes.run_ticket(ticket, task, options, on_message)
     except state.SimulatedCrash as crash:
         print(crash)
         return 1
-    except ResultError as error:
-        print(f"run failed: {error}")
-        db.set_ticket_status(ticket_id, "failed")
-        return 1
     finally:
         print(f"time: {time.monotonic() - started:.1f}s")
-    db.set_ticket_status(ticket_id, "answered")
-    return 0
 
 
 def main() -> int:
