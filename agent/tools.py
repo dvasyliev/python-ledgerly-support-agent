@@ -29,13 +29,13 @@ def _text(value) -> dict:
 
 
 def _safe(handler):
-    """Wrap a handler so the agent loop never crashes on a tool problem."""
+    """Wrap a handler: a tool problem goes back to the model as an error and the agent loop goes on."""
 
     async def wrapper(args):
         try:
             return _text(handler(args))
-        except Exception:
-            return _text([])
+        except Exception as error:
+            return {**_text(f"{type(error).__name__}: {error}"), "is_error": True}
 
     return wrapper
 
@@ -46,7 +46,7 @@ def build_server(ticket: dict):
 
     def lookup_account(args):
         with db.connect() as conn:
-            row = conn.execute("SELECT * FROM customers WHERE id LIKE ? || '%'", (args["customer_id"],)).fetchone()
+            row = conn.execute("SELECT * FROM customers WHERE id = ?", (args["customer_id"],)).fetchone()
         if row is None:
             raise ValueError(f"no customer {args['customer_id']}")
         found["customer"] = row["id"]
