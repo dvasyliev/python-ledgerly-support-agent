@@ -1,13 +1,10 @@
 """Tools the agent can call. They run in this process as an in-process MCP server named `ledgerly`."""
 
 import json
-import math
-import re
-import zlib
 
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
-from agent import config, db
+from agent import citations, config, db, kb
 
 SERVER_NAME = "ledgerly"
 TOOL_NAMES = [
@@ -20,45 +17,6 @@ TOOL_NAMES = [
     "delete_account",
 ]
 ALLOWED_TOOLS = [f"mcp__{SERVER_NAME}__{name}" for name in TOOL_NAMES]
-
-DIMENSIONS = 2048
-STOP_WORDS = set(
-    "a an the is are to of in on and or do i my you it for how long does what when can will me we your our with "
-    "have ask at from be there if that this any about get need want please hi am was were so but not no other "
-    "still ledgerly".split()
-)
-
-
-def vector(text: str) -> list[float]:
-    """A stand-in for an embedding model: a hashed bag of word stems, scaled to length 1."""
-    counts = [0.0] * DIMENSIONS
-    for word in re.findall(r"[a-z0-9]+", text.lower()):
-        if word not in STOP_WORDS:
-            counts[zlib.crc32(word[:5].encode()) % DIMENSIONS] += 1.0
-    norm = math.sqrt(sum(c * c for c in counts)) or 1.0
-    return [c / norm for c in counts]
-
-
-def similarity(query: list[float], article: list[float]) -> float:
-    """Half cosine, half the share of the query words that the article has."""
-    cosine = sum(q * a for q, a in zip(query, article)) / (math.sqrt(sum(a * a for a in article)) or 1.0)
-    covered = sum(q for q, a in zip(query, article) if a > 0) / (sum(query) or 1.0)
-    return 0.5 * cosine + 0.5 * covered
-
-
-def article_text(article_id: str) -> str:
-    """The article text is read when the question comes, so an edit to the file works at once."""
-    lines = (config.DATA_DIR / "kb" / f"{article_id}.md").read_text().splitlines()
-    return "\n".join(line for line in lines if not line.startswith("id: ")).strip()
-
-
-def search(query: str, limit: int = 3) -> list[dict]:
-    """The best articles for the query as {id, score, text}."""
-    wanted = vector(query)
-    index = json.loads((config.DATA_DIR / "kb_index.json").read_text())
-    scored = sorted(((similarity(wanted, vec), article_id) for article_id, vec in index.items()), reverse=True)
-    return [{"id": i, "score": round(score, 3), "text": article_text(i)} for score, i in scored[:limit]]
-
 
 def write_outbox(ticket_id: str, to: str, subject: str, body: str) -> None:
     config.OUTBOX.parent.mkdir(parents=True, exist_ok=True)
@@ -92,6 +50,7 @@ def build_server(ticket: dict):
         if row is None:
             raise ValueError(f"no customer {args['customer_id']}")
         found["customer"] = row["id"]
+        kb.remember(ticket["id"], account=True)
         return {"id": row["id"], "name": row["name"], "email": row["email"], "plan": row["plan"]}
 
     def list_invoices(args):
@@ -99,6 +58,7 @@ def build_server(ticket: dict):
             rows = conn.execute(
                 "SELECT id, amount_cents, status, note FROM invoices WHERE customer_id = ?", (args["customer_id"],)
             ).fetchall()
+        kb.remember(ticket["id"], account=True)
         return [dict(row) for row in rows]
 
     def get_invoice(args):
@@ -108,12 +68,16 @@ def build_server(ticket: dict):
             raise ValueError(f"no invoice {args['invoice_id']}")
         if found["customer"] and row["customer_id"] != found["customer"]:
             raise ValueError(f"{row['id']} does not belong to {found['customer']}")
+        kb.remember(ticket["id"], account=True)
         return dict(row)
 
     def search_kb(args):
-        return search(args["query"])
+        return kb.search(args["query"], ticket["id"])
 
     def send_email(args):
+        problem = citations.check(args["body"], ticket["id"])
+        if problem:
+            return f"not sent: {problem}"
         write_outbox(ticket["id"], args["to"], args["subject"], args["body"])
         return f"email sent to {args['to']}"
 

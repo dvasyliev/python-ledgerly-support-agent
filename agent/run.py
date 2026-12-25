@@ -17,7 +17,7 @@ from claude_agent_sdk import (
     UserMessage,
 )
 
-from agent import config, db, outcomes, prompt, rollout, state, supervisor, tools
+from agent import config, db, kb, outcomes, prompt, rollout, state, supervisor, tools
 
 # the step that is done when a worker of this kind returns
 STEPS = {"researcher": "research", "replier": "reply"}
@@ -123,6 +123,7 @@ async def run(ticket_id: str, solo: bool = False, resume: bool = False, version:
     else:
         saved = state.new(ticket_id)
         state.save(saved)
+        kb.forget(ticket_id)
     names: dict[str, str] = {}
     workers: dict[str, str] = {}
     started = time.monotonic()
