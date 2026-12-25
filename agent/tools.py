@@ -10,7 +10,15 @@ from claude_agent_sdk import create_sdk_mcp_server, tool
 from agent import config, db
 
 SERVER_NAME = "ledgerly"
-TOOL_NAMES = ["lookup_account", "search_kb", "send_email", "issue_refund", "delete_account"]
+TOOL_NAMES = [
+    "lookup_account",
+    "list_invoices",
+    "get_invoice",
+    "search_kb",
+    "send_email",
+    "issue_refund",
+    "delete_account",
+]
 ALLOWED_TOOLS = [f"mcp__{SERVER_NAME}__{name}" for name in TOOL_NAMES]
 
 DIMENSIONS = 2048
@@ -76,13 +84,31 @@ def _safe(handler):
 
 def build_server(ticket: dict):
     """The tool server for one ticket run."""
+    found = {"customer": None}
 
     def lookup_account(args):
         with db.connect() as conn:
             row = conn.execute("SELECT * FROM customers WHERE id LIKE ? || '%'", (args["customer_id"],)).fetchone()
         if row is None:
             raise ValueError(f"no customer {args['customer_id']}")
+        found["customer"] = row["id"]
         return {"id": row["id"], "name": row["name"], "email": row["email"], "plan": row["plan"]}
+
+    def list_invoices(args):
+        with db.connect() as conn:
+            rows = conn.execute(
+                "SELECT id, amount_cents, status, note FROM invoices WHERE customer_id = ?", (args["customer_id"],)
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def get_invoice(args):
+        with db.connect() as conn:
+            row = conn.execute("SELECT * FROM invoices WHERE id = ?", (args["invoice_id"],)).fetchone()
+        if row is None:
+            raise ValueError(f"no invoice {args['invoice_id']}")
+        if found["customer"] and row["customer_id"] != found["customer"]:
+            raise ValueError(f"{row['id']} does not belong to {found['customer']}")
+        return dict(row)
 
     def search_kb(args):
         return search(args["query"])
@@ -107,6 +133,10 @@ def build_server(ticket: dict):
         tool("lookup_account", "Look up a customer account: name, email and plan.", {"customer_id": str})(
             _safe(lookup_account)
         ),
+        tool("list_invoices", "List the invoices of a customer: id, amount, status and note.", {"customer_id": str})(
+            _safe(list_invoices)
+        ),
+        tool("get_invoice", "Get one invoice by id.", {"invoice_id": str})(_safe(get_invoice)),
         tool("search_kb", "Search the knowledge base. Returns articles with id, score and text.", {"query": str})(
             _safe(search_kb)
         ),
