@@ -1,0 +1,12 @@
+# Jaeger takes the spans on port 4318 and shows them on http://localhost:16686
+services:
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "4318:4318"
+      - "16686:16686"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:16686/"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

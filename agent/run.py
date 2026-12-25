@@ -17,7 +17,7 @@ from claude_agent_sdk import (
     UserMessage,
 )
 
-from agent import config, db, kb, outcomes, prompt, rollout, state, supervisor, tools
+from agent import config, db, kb, outcomes, prompt, rollout, state, supervisor, telemetry, tools
 
 # the step that is done when a worker of this kind returns
 STEPS = {"researcher": "research", "replier": "reply"}
@@ -110,6 +110,7 @@ async def run(ticket_id: str, solo: bool = False, resume: bool = False, version:
     else:
         options, top = supervisor.build_supervisor_options(ticket, version), "supervisor"
     options.fallback_model = config.FALLBACK_MODEL
+    telemetry.apply(options, ticket_id)
     task = task_prompt(ticket)
     if resume:
         saved = state.load(ticket_id)
