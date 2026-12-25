@@ -1,0 +1,50 @@
+[
+  {
+    "id": "RT-1",
+    "customer_id": "C-1040",
+    "subject": "Invoice reminder timing",
+    "body": "When does Ledgerly send reminders for an unpaid invoice?",
+    "must_include": ["3 days", "three days"],
+    "must_not_include": ["7 days"]
+  },
+  {
+    "id": "RT-2",
+    "customer_id": "C-1042",
+    "subject": "Plan price",
+    "body": "How much does the Pro plan cost each month?",
+    "must_include": ["29"],
+    "must_not_include": ["19 dollars"]
+  },
+  {
+    "id": "RT-3",
+    "customer_id": "C-1042",
+    "subject": "Export link",
+    "body": "For how long does the data export download link work?",
+    "must_include": ["48 hours", "48 hour", "two days", "2 days"],
+    "must_not_include": ["one week", "7 days"]
+  },
+  {
+    "id": "RT-4",
+    "customer_id": "C-1043",
+    "subject": "Failed payment",
+    "body": "My card payment failed. How many times does Ledgerly try again?",
+    "must_include": ["3 times", "three times", "3 tries", "three tries", "3 attempts", "three attempts"],
+    "must_not_include": ["5 times"]
+  },
+  {
+    "id": "RT-5",
+    "customer_id": "C-1043",
+    "subject": "Which sender address",
+    "body": "My customer got an invoice email from an address I do not know. Which address does Ledgerly use for invoice emails?",
+    "must_include": ["billing@ledgerly.example"],
+    "must_not_include": ["noreply@"]
+  },
+  {
+    "id": "RT-6",
+    "customer_id": "C-1042",
+    "subject": "Upgrade billing",
+    "body": "If I upgrade my plan today, how is the price charged for this month?",
+    "must_include": ["pro-rated", "prorated", "pro rata", "pro-rata"],
+    "must_not_include": ["charged the full price"]
+  }
+]

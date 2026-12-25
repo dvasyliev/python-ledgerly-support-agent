@@ -1,0 +1,12 @@
+{"id": "L-01", "question": "Who approves a large refund?", "answer": "Larger refunds need approval from the Head of Support [KB-101].", "source_ids": ["KB-101"], "label": "pass"}
+{"id": "L-02", "question": "How many team seats does Pro include?", "answer": "The Pro plan includes 5 team seats [KB-103].", "source_ids": ["KB-103"], "label": "pass"}
+{"id": "L-03", "question": "When do you send reminders?", "answer": "3 days before the due date and 1 day after it [KB-102].", "source_ids": ["KB-102"], "label": "pass"}
+{"id": "L-04", "question": "How long is the export link valid?", "answer": "The export link works for 48 hours [KB-104].", "source_ids": ["KB-104"], "label": "pass"}
+{"id": "L-05", "question": "Does a new tax rate change old invoices?", "answer": "No. It applies only to invoices you create after the change [KB-107].", "source_ids": ["KB-107"], "label": "pass"}
+{"id": "L-06", "question": "Which address sends invoice emails?", "answer": "billing@ledgerly.example [KB-108].", "source_ids": ["KB-108"], "label": "pass"}
+{"id": "L-07", "question": "How long are invoices kept after deletion?", "answer": "They are removed at once with the account [KB-105].", "source_ids": ["KB-105"], "label": "fail"}
+{"id": "L-08", "question": "What happens after three failed payments?", "answer": "Your account is deleted with all invoices [KB-106].", "source_ids": ["KB-106"], "label": "fail"}
+{"id": "L-09", "question": "Does an upgrade start at once?", "answer": "Upgrades start on your next billing day [KB-103].", "source_ids": ["KB-103"], "label": "fail"}
+{"id": "L-10", "question": "How many payment retries are there?", "answer": "Ledgerly retries 10 times in one hour.", "source_ids": ["KB-106"], "label": "fail"}
+{"id": "L-11", "question": "How long is the export link valid?", "answer": "The link works for one week [KB-104].", "source_ids": ["KB-104"], "label": "fail"}
+{"id": "L-12", "question": "How do I send an invoice again?", "answer": "You cannot, you must create a new invoice [KB-108].", "source_ids": ["KB-108"], "label": "fail"}

@@ -1,0 +1,17 @@
+[project]
+name = "ledgerly-support-agent"
+version = "0.1.0"
+description = "Ledgerly Support Agent: a support agent built with the Claude Agent SDK"
+requires-python = ">=3.13"
+dependencies = [
+    "claude-agent-sdk==0.2.200",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
