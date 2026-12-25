@@ -27,6 +27,12 @@ CREATE TABLE IF NOT EXISTS invoices (
     status TEXT NOT NULL,
     note TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS approvals (
+    id TEXT PRIMARY KEY,
+    invoice_id TEXT NOT NULL UNIQUE,
+    amount_cents INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+);
 """
 
 
@@ -62,3 +68,17 @@ def describe_customer(ticket: dict) -> str:
 def set_ticket_status(ticket_id: str, status: str) -> None:
     with connect() as conn:
         conn.execute("UPDATE tickets SET status = ? WHERE id = ?", (status, ticket_id))
+
+
+def queue_refund(invoice_id: str, amount_cents: int) -> str:
+    """Put a refund into the approval queue and return its id. One request for each invoice."""
+    with connect() as conn:
+        row = conn.execute("SELECT id FROM approvals WHERE invoice_id = ?", (invoice_id,)).fetchone()
+        if row:
+            return row["id"]
+        request_id = f"R-{conn.execute('SELECT COUNT(*) FROM approvals').fetchone()[0] + 1}"
+        conn.execute(
+            "INSERT INTO approvals (id, invoice_id, amount_cents) VALUES (?, ?, ?)",
+            (request_id, invoice_id, amount_cents),
+        )
+    return request_id
