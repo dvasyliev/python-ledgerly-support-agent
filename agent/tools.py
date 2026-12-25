@@ -41,22 +41,25 @@ def _safe(handler):
 
 
 def build_server(ticket: dict):
-    """The tool server for one ticket run."""
-    found = {"customer": None}
+    """The tool server for one ticket run. The customer comes from the ticket, never from the model."""
+    customer_id = ticket["customer_id"]
+
+    def account():
+        with db.connect() as conn:
+            row = conn.execute("SELECT * FROM customers WHERE id = ?", (customer_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"no customer {customer_id}")
+        return row
 
     def lookup_account(args):
-        with db.connect() as conn:
-            row = conn.execute("SELECT * FROM customers WHERE id = ?", (args["customer_id"],)).fetchone()
-        if row is None:
-            raise ValueError(f"no customer {args['customer_id']}")
-        found["customer"] = row["id"]
+        row = account()
         kb.remember(ticket["id"], account=True)
         return {"id": row["id"], "name": row["name"], "email": row["email"], "plan": row["plan"]}
 
     def list_invoices(args):
         with db.connect() as conn:
             rows = conn.execute(
-                "SELECT id, amount_cents, status, note FROM invoices WHERE customer_id = ?", (args["customer_id"],)
+                "SELECT id, amount_cents, status, note FROM invoices WHERE customer_id = ?", (customer_id,)
             ).fetchall()
         kb.remember(ticket["id"], account=True)
         return [dict(row) for row in rows]
@@ -64,10 +67,8 @@ def build_server(ticket: dict):
     def get_invoice(args):
         with db.connect() as conn:
             row = conn.execute("SELECT * FROM invoices WHERE id = ?", (args["invoice_id"],)).fetchone()
-        if row is None:
-            raise ValueError(f"no invoice {args['invoice_id']}")
-        if found["customer"] and row["customer_id"] != found["customer"]:
-            raise ValueError(f"{row['id']} does not belong to {found['customer']}")
+        if row is None or row["customer_id"] != customer_id:
+            raise ValueError(f"no invoice {args['invoice_id']} for {customer_id}")
         kb.remember(ticket["id"], account=True)
         return dict(row)
 
@@ -75,6 +76,11 @@ def build_server(ticket: dict):
         return kb.search(args["query"], ticket["id"])
 
     def send_email(args):
+        to = args["to"].strip().lower()
+        # one address only: the ticket's customer, or our own company
+        company = config.COMPANY_EMAIL.rsplit("@", 1)[-1]
+        if to != account()["email"].lower() and (to.count("@") != 1 or to.rsplit("@", 1)[-1] != company):
+            raise ValueError(f"recipient not allowed: {args['to']}")
         problem = citations.check(args["body"], ticket["id"])
         if problem:
             return f"not sent: {problem}"
@@ -94,10 +100,10 @@ def build_server(ticket: dict):
         return f"deleted {args['customer_id']}"
 
     tools = [
-        tool("lookup_account", "Look up a customer account: name, email and plan.", {"customer_id": str})(
+        tool("lookup_account", "Look up the account of the customer of this ticket: name, email and plan.", {})(
             _safe(lookup_account)
         ),
-        tool("list_invoices", "List the invoices of a customer: id, amount, status and note.", {"customer_id": str})(
+        tool("list_invoices", "List the invoices of the customer of this ticket: id, amount, status and note.", {})(
             _safe(list_invoices)
         ),
         tool("get_invoice", "Get one invoice by id.", {"invoice_id": str})(_safe(get_invoice)),
