@@ -24,14 +24,16 @@ STEPS = {"researcher": "research", "replier": "reply"}
 
 
 def task_prompt(ticket: dict) -> str:
-    return f"Ticket {ticket['id']}.\nSubject: {ticket['subject']}\n\n{ticket['body']}"
+    """The user message. What changes on every run goes here, after the cached system prompt."""
+    now = datetime.now().isoformat(timespec="minutes")
+    run_line = f"Now: {now}. Customer: {db.describe_customer(ticket)}."
+    return f"{run_line}\n\nTicket {ticket['id']}.\nSubject: {ticket['subject']}\n\n{ticket['body']}"
 
 
 def build_options(ticket: dict, version: str = "v1") -> ClaudeAgentOptions:
-    now = datetime.now().isoformat(timespec="minutes")
     return ClaudeAgentOptions(
         model=config.MODEL,
-        system_prompt=prompt.build_system_prompt(version, db.describe_customer(ticket), now),
+        system_prompt=prompt.build_system_prompt(version),
         mcp_servers={tools.SERVER_NAME: tools.build_server(ticket)},
         tools=[],
         allowed_tools=tools.ALLOWED_TOOLS,

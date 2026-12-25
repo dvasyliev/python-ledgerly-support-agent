@@ -1,14 +1,12 @@
 """A supervisor that sends each question of a ticket to a researcher and the reply to a replier."""
 
-from datetime import datetime
-
 from claude_agent_sdk import AgentDefinition, ClaudeAgentOptions
 
-from agent import config, db, prompt, tools
+from agent import config, prompt, tools
 
 SUPERVISOR_ROLE = """## Your role: supervisor
 
-Call the researcher worker with the Agent tool once for each independent question of the ticket. Make all of these calls in one message, so the workers run at the same time. Give each worker the ticket id and its one question. Then call one replier worker with the Agent tool: give it the ticket id, the facts the researchers found and the customer's email address. Do not send email yourself."""
+Call the researcher worker with the Agent tool once for each independent question of the ticket. Make all of these calls in one message, so the workers run at the same time. Give each worker the line of your task that starts with `Now:` (it names the customer), the ticket id and its one question. Then call one replier worker with the Agent tool: give it that line, the ticket id, the facts the researchers found and the customer's email address. Do not send email yourself."""
 
 RESEARCHER_ROLE = """## Your role: researcher
 
@@ -32,8 +30,7 @@ REPLY_TOOLS = [
 
 
 def build_supervisor_options(ticket: dict, version: str = "v1") -> ClaudeAgentOptions:
-    now = datetime.now().isoformat(timespec="minutes")
-    base = prompt.build_system_prompt(version, db.describe_customer(ticket), now)
+    base = prompt.build_system_prompt(version)
     researcher = AgentDefinition(
         description="Researches one question of a ticket.",
         prompt=f"{base}\n\n{RESEARCHER_ROLE}",
