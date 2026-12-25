@@ -17,7 +17,7 @@ from claude_agent_sdk import (
     UserMessage,
 )
 
-from agent import config, db, outcomes, prompt, state, supervisor, tools
+from agent import config, db, outcomes, prompt, rollout, state, supervisor, tools
 
 # the step that is done when a worker of this kind returns
 STEPS = {"researcher": "research", "replier": "reply"}
@@ -27,11 +27,11 @@ def task_prompt(ticket: dict) -> str:
     return f"Ticket {ticket['id']}.\nSubject: {ticket['subject']}\n\n{ticket['body']}"
 
 
-def build_options(ticket: dict) -> ClaudeAgentOptions:
+def build_options(ticket: dict, version: str = "v1") -> ClaudeAgentOptions:
     now = datetime.now().isoformat(timespec="minutes")
     return ClaudeAgentOptions(
         model=config.MODEL,
-        system_prompt=prompt.build_system_prompt("v1", db.describe_customer(ticket), now),
+        system_prompt=prompt.build_system_prompt(version, db.describe_customer(ticket), now),
         mcp_servers={tools.SERVER_NAME: tools.build_server(ticket)},
         tools=[],
         allowed_tools=tools.ALLOWED_TOOLS,
@@ -97,16 +97,18 @@ def save_progress(saved: dict, message, workers: dict[str, str]) -> None:
                     state.finish_step(saved, STEPS[kind])
 
 
-async def run(ticket_id: str, solo: bool = False, resume: bool = False) -> int:
+async def run(ticket_id: str, solo: bool = False, resume: bool = False, version: str | None = None) -> int:
     ticket = db.get_ticket(ticket_id)
     if ticket is None:
         print(f"unknown ticket {ticket_id} (run: uv run python -m agent.seed)")
         return 1
     print(f"ticket: {ticket['id']} {ticket['subject']}")
+    version = version or rollout.pick_version(ticket_id)
+    print(f"prompt: {version}")
     if solo:
-        options, top = build_options(ticket), "agent"
+        options, top = build_options(ticket, version), "agent"
     else:
-        options, top = supervisor.build_supervisor_options(ticket), "supervisor"
+        options, top = supervisor.build_supervisor_options(ticket, version), "supervisor"
     options.fallback_model = config.FALLBACK_MODEL
     task = task_prompt(ticket)
     if resume:
@@ -143,8 +145,9 @@ def main() -> int:
     parser.add_argument("--ticket", required=True)
     parser.add_argument("--solo", action="store_true", help="one agent, without workers")
     parser.add_argument("--resume", action="store_true", help="continue the saved session of the ticket")
+    parser.add_argument("--prompt", choices=["v1", "v2"], help="prompt version (default: the rollout picks it)")
     args = parser.parse_args()
-    return asyncio.run(run(args.ticket, args.solo, args.resume))
+    return asyncio.run(run(args.ticket, args.solo, args.resume, args.prompt))
 
 
 if __name__ == "__main__":

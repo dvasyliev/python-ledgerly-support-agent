@@ -31,9 +31,9 @@ REPLY_TOOLS = [
 ]
 
 
-def build_supervisor_options(ticket: dict) -> ClaudeAgentOptions:
+def build_supervisor_options(ticket: dict, version: str = "v1") -> ClaudeAgentOptions:
     now = datetime.now().isoformat(timespec="minutes")
-    base = prompt.build_system_prompt("v1", db.describe_customer(ticket), now)
+    base = prompt.build_system_prompt(version, db.describe_customer(ticket), now)
     researcher = AgentDefinition(
         description="Researches one question of a ticket.",
         prompt=f"{base}\n\n{RESEARCHER_ROLE}",
