@@ -1,16 +1,18 @@
 """Run the agent on the golden set and check every email by code.
 
-uv run python -m evals.run [--only G-03]
+uv run python -m evals.run [--only G-03] [--judge]
 """
 
 import argparse
 import asyncio
 import contextlib
 import json
+import re
 
 from claude_agent_sdk import ResultError, query
 
 from agent import citations, config, db, rollout, run, seed
+from evals import judge
 
 GOLDEN = config.DATA_DIR / "golden.jsonl"
 
@@ -46,11 +48,21 @@ def passes(case: dict, reply: str) -> bool:
     return cited and rollout.passes(reply, case["must_include"], case["must_not_include"])
 
 
-async def evaluate(cases: list[dict]) -> int:
+async def judged(case: dict, reply: str) -> bool:
+    """The judge's verdict, with the articles the email cites as the source."""
+    cited = sorted(set(re.findall(r"KB-\d+", " ".join(re.findall(r"\[([^\]]*)\]", reply)))))
+    verdict = await judge.judge(case["body"], reply, judge.source_text(cited))
+    if not verdict["passed"]:
+        print(f"{case['id']} judge: {verdict['reason']}")
+    return verdict["passed"]
+
+
+async def evaluate(cases: list[dict], use_judge: bool = False) -> int:
     """Print PASS or FAIL for every case and return the number of passed ones."""
     passed = 0
     for case in cases:
-        ok = passes(case, await answer(case["id"]))
+        reply = await answer(case["id"])
+        ok = passes(case, reply) and (not use_judge or await judged(case, reply))
         passed += ok
         print(f"{'PASS' if ok else 'FAIL'} {case['id']}")
     return passed
@@ -59,6 +71,7 @@ async def evaluate(cases: list[dict]) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Score the agent on the golden set.")
     parser.add_argument("--only", help="run one case, for example G-03")
+    parser.add_argument("--judge", action="store_true", help="a case also has to pass the LLM judge")
     args = parser.parse_args()
     cases = [c for c in load_golden() if args.only in (None, c["id"])]
     if not cases:
@@ -66,7 +79,7 @@ def main() -> int:
         return 1
     print(seed.seed())
     add_tickets(cases)
-    passed = asyncio.run(evaluate(cases))
+    passed = asyncio.run(evaluate(cases, args.judge))
     print(f"score: {passed}/{len(cases)}")
     return 0
 
