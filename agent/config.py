@@ -11,7 +11,8 @@ MODEL = os.environ.get("LEDGERLY_MODEL", "claude-haiku-4-5")
 FALLBACK_MODEL = os.environ.get("LEDGERLY_FALLBACK_MODEL", "claude-sonnet-5-6")
 
 WORK_DIR = Path("/tmp/ledgerly")
-DB_PATH = os.environ.get("LEDGERLY_DB", str(WORK_DIR / "ledgerly.db"))
+# inside the repository folder, so each git worktree gets its own database
+DB_PATH = os.environ.get("LEDGERLY_DB", str(ROOT / ".ledgerly" / "ledgerly.db"))
 OUTBOX = WORK_DIR / "outbox.txt"
 RUNS_DIR = WORK_DIR / "runs"
 
