@@ -1,0 +1,32 @@
+name: incident
+
+on:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+jobs:
+  incident:
+    # only a red run of the tests on a pull request
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # the job's own token: it can do only what `permissions` above allows, and no GitHub App is needed
+          github_token: ${{ github.token }}
+          claude_args: --permission-mode default --allowedTools "Bash(gh run view:*),Bash(gh pr comment:*),Read"
+          prompt: |
+            The tests workflow failed. You are the incident responder.
+            Read the logs: gh run view ${{ github.event.workflow_run.id }} --repo ${{ github.repository }} --log-failed
+            Find the cause. Read the files of the repository when you need them. Do not change any code.
+            Then write one comment for a person on pull request ${{ github.event.workflow_run.pull_requests[0].number }}
+            with gh pr comment. Start it with the heading "## Incident" and say what failed, why, and how to fix it.
